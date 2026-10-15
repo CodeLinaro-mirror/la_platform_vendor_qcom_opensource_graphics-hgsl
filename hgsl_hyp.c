@@ -1038,6 +1038,62 @@ out:
 	return ret;
 }
 
+/*
+ * RPC_DEVICE_GETINFO_EXT version 1 returns gsl_devinfo_ext_2_t. Keep this
+ * separate from version 0 so legacy clients still receive gsl_devinfo_ext_t.
+ */
+int hgsl_hyp_device_getinfo_ext_v2(struct hgsl_hyp_priv_t *priv,
+	uint32_t devhandle, void *devinfo, uint32_t devinfo_size, int32_t *rval)
+{
+	struct device_getinfo_v2_params_t rpc_params = { 0 };
+	struct hgsl_hab_channel_t *hab_channel = NULL;
+	struct gsl_hab_payload *send_buf = NULL;
+	struct gsl_hab_payload *recv_buf = NULL;
+	int ret = 0;
+
+	if (!devinfo || !devinfo_size || !rval)
+		return -EINVAL;
+
+	ret = hgsl_hyp_channel_pool_get(priv, 0, &hab_channel);
+	if (ret) {
+		LOGE("Failed to get hab channel %d", ret);
+		goto out;
+	}
+
+	send_buf = &hab_channel->send_buf;
+	recv_buf = &hab_channel->recv_buf;
+	rpc_params.size = sizeof(rpc_params);
+	rpc_params.devhandle = devhandle;
+	rpc_params.devinfo_ext_2_size = devinfo_size;
+	ret = gsl_rpc_write(send_buf, &rpc_params, sizeof(rpc_params));
+	if (ret) {
+		LOGE("gsl_rpc_write failed, %d", ret);
+		goto out;
+	}
+
+	ret = gsl_rpc_transact_ext(RPC_DEVICE_GETINFO_EXT, 1, hab_channel, false);
+	if (ret) {
+		LOGE("RPC_DEVICE_GETINFO_EXT v2 failed, %d", ret);
+		goto out;
+	}
+
+	ret = gsl_rpc_read_int32_l(recv_buf, rval);
+	if (ret || *rval) {
+		LOGE("gsl_rpc_read_int32_l failed, ret = %d,  rval = %d", ret,  *rval);
+		goto out;
+	}
+
+	ret = gsl_rpc_read(recv_buf, devinfo, devinfo_size);
+	if (ret) {
+		LOGE("gsl_rpc_read failed, %d", ret);
+		goto out;
+	}
+
+out:
+	hgsl_hyp_channel_pool_put(hab_channel);
+	return ret;
+}
+
 int hgsl_hyp_device_close(struct hgsl_hyp_priv_t *priv,
 		int32_t *rval, enum gsl_devhandle_t devhandle)
 {

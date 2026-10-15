@@ -2545,6 +2545,54 @@ out:
 	return ret;
 }
 
+static int hgsl_ioctl_device_getinfo_ext_v2(struct file *filep,
+	void *data)
+{
+	struct hgsl_priv *priv = filep->private_data;
+	struct hgsl_ioctl_device_getinfo_ext_v2_params *params = data;
+	void *devinfo = NULL;
+	int32_t rval = GSL_FAILURE;
+	int ret = 0;
+
+	/*
+	 * params->size is gsl_devinfo_ext_2_t::size. It determines the amount
+	 * copied to userspace; RPC version 1 determines the backend payload.
+	 */
+	if (params->size > HGSL_HYP_GENERAL_MAX_SIZE ||
+		hgsl_check_userparams(params->devinfo, params->size) ||
+		hgsl_check_userparams(params->ret_value, sizeof(rval))) {
+		LOGE("invalid devinfo size %x or ret_value %d or devhandle %u", params->size, params->ret_value, params->devhandle);
+		ret = -EINVAL;
+		goto out;
+	}
+
+	devinfo = hgsl_zalloc(params->size);
+	if (!devinfo) {
+		ret = -ENOMEM;
+		goto out;
+	}
+
+	if (copy_from_user(devinfo, USRPTR(params->devinfo), params->size)) {
+		ret = -EFAULT;
+		goto out;
+	}
+
+	ret = hgsl_hyp_device_getinfo_ext_v2(&priv->hyp_priv,
+		params->devhandle, devinfo, params->size, &rval);
+
+	if (ret || rval)
+		LOGE("device_getinfo_ext_v2 failed with ret %d rval %d", ret, rval);
+	else if (copy_to_user(USRPTR(params->devinfo), devinfo, params->size))
+		ret = -EFAULT;
+
+	if (copy_to_user(USRPTR(params->ret_value), &rval, sizeof(rval)))
+		ret = -EFAULT;
+
+out:
+	hgsl_free(devinfo);
+	return ret;
+}
+
 static int hgsl_wait_timestamp(struct qcom_hgsl *hgsl,
 	struct hgsl_context *ctxt, struct hgsl_wait_ts_info *param)
 {
@@ -4996,6 +5044,8 @@ static const struct hgsl_ioctl hgsl_ioctl_func_table[] = {
 			hgsl_ioctl_device_open),
 	HGSL_IOCTL_FUNC(HGSL_IOCTL_ACTIVATE_DEVICE,
 			hgsl_ioctl_activate_device),
+	HGSL_IOCTL_FUNC(HGSL_IOCTL_DEVICE_GETINFO_EXT_V2,
+			hgsl_ioctl_device_getinfo_ext_v2),
 };
 
 static long hgsl_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
