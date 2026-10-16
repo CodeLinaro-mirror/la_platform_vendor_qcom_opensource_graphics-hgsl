@@ -23,13 +23,13 @@ struct hgsl_gmugos_irq {
 	struct regmap *regmap;
 	u32 id;
 	s32 num;
+	u32 activated_irq;
 	struct work_struct irq_work;
 	struct workqueue_struct *irq_workqueue;
 };
 
 struct hgsl_gmugos {
 	struct hgsl_gmugos_irq irq[HGSL_GMUGOS_IRQ_NUM];
-	uint32_t activated_irq[HGSL_DEVICE_NUM][HGSL_GMUGOS_IRQ_NUM];
 	u32 dev_hnd;
 };
 
@@ -42,4 +42,3 @@ void hgsl_gmugos_irq_enable(struct hgsl_gmugos_irq *gmugos_irq,
 void hgsl_gmugos_irq_free(struct hgsl_gmugos_irq *irq);
 
 #endif  /* __HGSL_GMUGOS_H */
-

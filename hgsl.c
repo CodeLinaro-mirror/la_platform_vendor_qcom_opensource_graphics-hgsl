@@ -5532,7 +5532,7 @@ exit_dereg:
 			hgsl_hyp_deinit_ipcq(hgsl_dev, i);
 			for (j = 0; j < HGSL_GMUGOS_IRQ_NUM; j++) {
 				hgsl_gmugos_irq_free(&gmugos->irq[j]);
-				gmugos->activated_irq[i][j] = 0;
+				gmugos->irq[j].activated_irq = 0;
 			}
 		}
 	}
@@ -5582,7 +5582,7 @@ static DRV_REMOVE_RET qcom_hgsl_remove(struct platform_device *pdev)
 			gmugos = &hgsl->gmugos[i];
 			for (j = 0; j < HGSL_GMUGOS_IRQ_NUM; j++) {
 				hgsl_gmugos_irq_free(&gmugos->irq[j]);
-				gmugos->activated_irq[i][j] = 0;
+				gmugos->irq[j].activated_irq = 0;
 			}
 		}
 	}
