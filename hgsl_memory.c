@@ -133,15 +133,19 @@ struct sg_table *hgsl_get_sgt_iommu(struct device *dev, struct hgsl_mem_node *me
 		goto out;
 	}
 
-	if (mem_node->dma_buf) {
+	if (!IS_ERR_OR_NULL(mem_node->dma_buf)) {
 		get_dma_buf(mem_node->dma_buf);
 		p_mem_node_iommu_info->dma_buf_iommu = mem_node->dma_buf;
-	} else {
-		if (mem_node->fd < 0) {
-			LOGE("Invalid fd!!!");
-			goto err;
-		}
+	} else if (mem_node->fd >= 0) {
 		p_mem_node_iommu_info->dma_buf_iommu = dma_buf_get(mem_node->fd);
+	} else {
+		LOGE("Invalid fd or dma_buf");
+		goto err;
+	}
+
+	if (IS_ERR_OR_NULL(p_mem_node_iommu_info->dma_buf_iommu)) {
+		LOGE("dma_buf_get() failed for fd %d or invalid dma_buf", mem_node->fd);
+		goto err;
 	}
 
 	if (IS_ERR_OR_NULL(p_mem_node_iommu_info->attach_iommu)) {
@@ -167,7 +171,7 @@ struct sg_table *hgsl_get_sgt_iommu(struct device *dev, struct hgsl_mem_node *me
 
 out:
 	if (IS_ERR_OR_NULL(sgt)) {
-		if (p_mem_node_iommu_info->attach_iommu) {
+		if (!IS_ERR_OR_NULL(p_mem_node_iommu_info->attach_iommu)) {
 			if (!IS_ERR_OR_NULL(p_mem_node_iommu_info->dma_buf_iommu)) {
 				dma_buf_detach(p_mem_node_iommu_info->dma_buf_iommu,
 						p_mem_node_iommu_info->attach_iommu);
