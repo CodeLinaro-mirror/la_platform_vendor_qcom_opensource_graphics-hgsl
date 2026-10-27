@@ -60,7 +60,7 @@ hgsl_mmu_map(struct qcom_hgsl *hgsl_dev, struct hgsl_pagetable *pagetable,
 {
 	int size;
 	int ret = 0;
-	int dev_id = hgsl_hnd2id(dev_hnd);
+	u32 dev_id = hgsl_hnd2id(dev_hnd);
 
 	if (dev_id >= HGSL_DEVICE_NUM) {
 		LOGE("Invalid dev handle %u", dev_hnd);
@@ -120,7 +120,7 @@ hgsl_mmu_unmap(struct qcom_hgsl *hgsl_dev, struct hgsl_pagetable *pagetable,
 				struct hgsl_mem_node *memnode, bool internal, u32 dev_hnd)
 {
 	int ret = 0;
-	int dev_id = hgsl_hnd2id(dev_hnd);
+	u32 dev_id = hgsl_hnd2id(dev_hnd);
 
 	if (dev_id >= HGSL_DEVICE_NUM) {
 		LOGE("Invalid dev handle %u", dev_hnd);

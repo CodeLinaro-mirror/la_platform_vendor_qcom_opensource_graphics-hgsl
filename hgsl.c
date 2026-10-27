@@ -144,6 +144,16 @@ enum HGSL_DBQ_IBDESC_WAIT_TYPE {
 #define HGSL_DBQ_COOPERATIVE_RESET_INFO_BASE_OFFSET_IN_DWORD (5632 >> 2)
 #define HGSL_DBQ_IBDESC_BASE_OFFSET_IN_DWORD                 (6144 >> 2)
 
+/* Size, in dwords, of the "ctxt.info" region of the DBQ metadata page. */
+#define HGSL_DBQ_CONTEXT_INFO_REGION_DWSIZE \
+	(HGSL_DBQ_COOPERATIVE_RESET_INFO_BASE_OFFSET_IN_DWORD - \
+	 HGSL_DBQ_CONTEXT_INFO_BASE_OFFSET_IN_DWORD)
+
+/* Max ctxt_id whose per-context slot still fits inside the ctxt.info region. */
+#define HGSL_DBQ_CONTEXT_INFO_MAX_CTXT_ID \
+	((HGSL_DBQ_CONTEXT_INFO_REGION_DWSIZE / \
+	  HGSL_DBQ_METADATA_CTXT_TOTAL_ENTITY_NUM) - 1)
+
 #define HGSL_CTXT_QUEUE_BODY_DWSIZE          (256)
 #define HGSL_CTXT_QUEUE_BODY_SIZE            (HGSL_CTXT_QUEUE_BODY_DWSIZE * sizeof(uint32_t))
 #define HGSL_CTXT_QUEUE_BODY_OFFSET          ALIGN_ADDRESS_4DWORD(sizeof(struct ctx_queue_header))
@@ -216,8 +226,7 @@ static void hgsl_dbq_set_state_info(uint32_t *va_base, uint32_t command,
 	case HGSL_DBQ_METADATA_QUEUE_INDEX:
 		dest = (uint32_t *)(va_base +
 				HGSL_DBQ_HFI_Q_INDEX_BASE_OFFSET_IN_DWORD +
-				(HGSL_DBQ_METADATA_CTXT_TOTAL_ENTITY_NUM *
-				ctxt_id) + offset);
+				offset);
 		*dest = value;
 		break;
 	case HGSL_DBQ_METADATA_CONTEXT_INFO:
@@ -1611,17 +1620,38 @@ static void hgsl_reset_dbq(struct doorbell_queue *dbq)
 	dbq->state = DB_STATE_Q_UNINIT;
 }
 
+/*
+ * hgsl_ctxt_get_next - return the next live context with idr key >= *id in
+ * contexts[dev_id], with a kref held; advances *id past it. Caller must
+ * hgsl_put_context() the result. dev_id must already be range-checked.
+ */
+struct hgsl_context *hgsl_ctxt_get_next(struct qcom_hgsl *hgsl, u32 dev_id, int *id)
+{
+	struct hgsl_context *ctxt;
+
+	read_lock(&hgsl->ctxt_lock);
+	while ((ctxt = idr_get_next(&hgsl->contexts[dev_id], id)) != NULL) {
+		(*id)++;
+		if (kref_get_unless_zero(&ctxt->kref))
+			break;
+	}
+	read_unlock(&hgsl->ctxt_lock);
+
+	return ctxt;
+}
+
 static inline void _destroy_context(struct kref *kref);
 static void _signal_contexts(struct qcom_hgsl *hgsl,
 	u32 dev_hnd)
 {
 	struct hgsl_context *ctxt;
-	int i;
+	u32 dev_id = hgsl_hnd2id(dev_hnd);
+	int id = 0;
 
-	for (i = 0; i < HGSL_CONTEXT_NUM; i++) {
-		ctxt = hgsl_get_context(hgsl, dev_hnd, i);
-		if (!ctxt)
-			continue;
+	if (dev_id >= HGSL_DEVICE_NUM)
+		return;
+
+	while ((ctxt = hgsl_ctxt_get_next(hgsl, dev_id, &id)) != NULL) {
 		hgsl_process_event_group(hgsl, &ctxt->event_group);
 		if (READ_ONCE(ctxt->queued))
 			hgsl_dispatch_queue_context(ctxt);
@@ -1631,22 +1661,14 @@ static void _signal_contexts(struct qcom_hgsl *hgsl,
 
 static int hgsl_init_context(struct qcom_hgsl *hgsl)
 {
-	int ret = 0;
 	int dev_id;
 
-	for (dev_id = 0; dev_id < HGSL_DEVICE_NUM; dev_id++) {
-		hgsl->contexts[dev_id] = devm_kzalloc(hgsl->dev,
-				sizeof(struct hgsl_context *) * HGSL_CONTEXT_NUM,
-				GFP_KERNEL);
-		if (!hgsl->contexts[dev_id]) {
-			ret = -ENOMEM;
-			goto out;
-		}
-	}
+	for (dev_id = 0; dev_id < HGSL_DEVICE_NUM; dev_id++)
+		idr_init(&hgsl->contexts[dev_id]);
+
 	rwlock_init(&hgsl->ctxt_lock);
 
-out:
-	return ret;
+	return 0;
 }
 
 static void hgsl_close_global_hyp_and_gsl_lib(struct qcom_hgsl *hgsl)
@@ -1897,13 +1919,11 @@ struct hgsl_context *hgsl_get_context(struct qcom_hgsl *hgsl,
 		return NULL;
 	}
 
-	if (context_id < HGSL_CONTEXT_NUM) {
-		read_lock(&hgsl->ctxt_lock);
-		ctxt = hgsl->contexts[dev_id][context_id];
-		if (ctxt && !kref_get_unless_zero(&ctxt->kref))
-			ctxt = NULL;
-		read_unlock(&hgsl->ctxt_lock);
-	}
+	read_lock(&hgsl->ctxt_lock);
+	ctxt = idr_find(&hgsl->contexts[dev_id], context_id);
+	if (ctxt && !kref_get_unless_zero(&ctxt->kref))
+		ctxt = NULL;
+	read_unlock(&hgsl->ctxt_lock);
 
 	return ctxt;
 }
@@ -1939,9 +1959,9 @@ static struct hgsl_context *hgsl_remove_context(struct hgsl_priv *priv,
 	}
 
 	write_lock(&hgsl->ctxt_lock);
-	ctxt = hgsl->contexts[dev_id][context_id];
+	ctxt = idr_find(&hgsl->contexts[dev_id], context_id);
 	if (ctxt && (ctxt->priv == priv))
-		hgsl->contexts[dev_id][context_id] = NULL;
+		idr_remove(&hgsl->contexts[dev_id], context_id);
 	else
 		ctxt = NULL;
 	write_unlock(&hgsl->ctxt_lock);
@@ -2231,6 +2251,11 @@ static int hgsl_ctxt_create_dbq(struct hgsl_priv *priv,
 	if (dbq_info == -1)
 		return -EINVAL;
 
+	if (ctxt->context_id > HGSL_DBQ_CONTEXT_INFO_MAX_CTXT_ID) {
+		LOGE("ctxt id %u exceeds dbq ctxt.info region", ctxt->context_id);
+		return -EINVAL;
+	}
+
 	dbq_idx = dbq_info >> 16;
 	db_signal = dbq_info & 0xFFFF;
 	ret = hgsl_dbq_init(hgsl, dbq_idx, db_signal);
@@ -2442,12 +2467,6 @@ static int hgsl_ioctl_ctxt_create(
 		if (ret)
 			goto out;
 
-		if (params->ctxthandle >= HGSL_CONTEXT_NUM) {
-			LOGE("invalid ctxt id %d", params->ctxthandle);
-			ret = -EINVAL;
-			goto out;
-		}
-
 		ctxt->context_id = params->ctxthandle;
 		ctxt->devhandle = params->devhandle;
 		ctxt->pid = priv->pid;
@@ -2482,17 +2501,24 @@ static int hgsl_ioctl_ctxt_create(
 	else
 		params->sync_type = HGSL_SYNC_TYPE_ISYNC;
 
+	idr_preload(GFP_KERNEL);
 	write_lock(&hgsl->ctxt_lock);
-	if (hgsl->contexts[dev_id][ctxt->context_id]) {
-		LOGE("context id %d already created",
-			ctxt->context_id);
-		ret = -EBUSY;
-		write_unlock(&hgsl->ctxt_lock);
+	ret = idr_alloc(&hgsl->contexts[dev_id], ctxt,
+			ctxt->context_id, ctxt->context_id + 1, GFP_NOWAIT);
+	write_unlock(&hgsl->ctxt_lock);
+	idr_preload_end();
+	if (ret < 0) {
+		if (ret == -ENOSPC) {
+			LOGE("context id %d already created",
+				ctxt->context_id);
+			ret = -EBUSY;
+		} else {
+			LOGE("idr_alloc failed for context id %d, ret %d",
+				ctxt->context_id, ret);
+		}
 		goto out;
 	}
-
-	hgsl->contexts[dev_id][ctxt->context_id] = ctxt;
-	write_unlock(&hgsl->ctxt_lock);
+	ret = 0;
 	ctxt_created = true;
 
 out:
@@ -2501,7 +2527,7 @@ out:
 		if (ctxt_created)
 			hgsl_ctxt_destroy(priv, hab_channel, params->devhandle,
 				params->ctxthandle, NULL, false);
-		else if (ctxt && (params->ctxthandle < HGSL_CONTEXT_NUM)) {
+		else if (ctxt && (params->ctxthandle != U32_MAX)) {
 			/* Remove the event group from the list */
 			hgsl_del_event_group(hgsl, &ctxt->event_group);
 			if (!ctxt->is_fe_shadow)
@@ -4283,23 +4309,23 @@ out:
 static int _hgsl_release(struct hgsl_priv *priv)
 {
 	struct qcom_hgsl *hgsl = priv->dev;
+	struct hgsl_context *ctxt;
 	int ret;
-	u32 i, dev_id, dev_hnd;
+	u32 dev_id, dev_hnd;
+	int id;
 
-	read_lock(&hgsl->ctxt_lock);
 	for (dev_id = 0; dev_id < HGSL_DEVICE_NUM; dev_id++) {
-		for (i = 0; i < HGSL_CONTEXT_NUM; i++) {
-			if (hgsl->contexts[dev_id] && hgsl->contexts[dev_id][i] &&
-					priv == hgsl->contexts[dev_id][i]->priv) {
-				dev_hnd = hgsl->contexts[dev_id][i]->devhandle;
-				read_unlock(&hgsl->ctxt_lock);
-				hgsl_ctxt_destroy(priv, NULL, dev_hnd, i,
+		id = 0;
+		while ((ctxt = hgsl_ctxt_get_next(hgsl, dev_id, &id)) != NULL) {
+			bool owned = (priv == ctxt->priv);
+
+			dev_hnd = ctxt->devhandle;
+			hgsl_put_context(ctxt);
+			if (owned)
+				hgsl_ctxt_destroy(priv, NULL, dev_hnd, id - 1,
 						NULL, false);
-				read_lock(&hgsl->ctxt_lock);
-			}
 		}
 	}
-	read_unlock(&hgsl->ctxt_lock);
 
 	hgsl_isync_fini(priv);
 	ret = hgsl_cleanup(priv);
@@ -5607,6 +5633,9 @@ static DRV_REMOVE_RET qcom_hgsl_remove(struct platform_device *pdev)
 	hgsl_close_gsl_device_lib(hgsl);
 
 	idr_destroy(&hgsl->isync_timeline_idr);
+
+	for (i = 0; i < HGSL_DEVICE_NUM; i++)
+		idr_destroy(&hgsl->contexts[i]);
 
 	mutex_destroy(&hgsl->mutex);
 	qcom_hgsl_deregister(pdev);

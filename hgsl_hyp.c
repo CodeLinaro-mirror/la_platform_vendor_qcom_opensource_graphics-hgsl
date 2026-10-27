@@ -1231,6 +1231,14 @@ int hgsl_hyp_ctxt_create(struct hgsl_hab_channel_t *hab_channel,
 		goto out;
 	}
 
+	if (hgsl_params->ctxthandle >= INT_MAX) {
+		LOGE("backend returned invalid context id 0x%x",
+			hgsl_params->ctxthandle);
+		hgsl_params->ctxthandle = U32_MAX;
+		ret = -EINVAL;
+		goto out;
+	}
+
 out:
 	RPC_TRACE_DONE();
 	return ret;
@@ -3318,7 +3326,7 @@ int hgsl_hyp_ctxt_create_v1(struct device *dev,
 	int rval = GSL_SUCCESS;
 
 	RPC_TRACE();
-	hgsl_params->ctxthandle = -1;
+	hgsl_params->ctxthandle = U32_MAX;
 
 	if (!hab_channel) {
 		LOGE("invalid hab_channel");
@@ -3362,7 +3370,9 @@ int hgsl_hyp_ctxt_create_v1(struct device *dev,
 		goto out;
 	}
 
-	if (hgsl_params->ctxthandle >= HGSL_CONTEXT_NUM) {
+	if (hgsl_params->ctxthandle >= INT_MAX) {
+		LOGE("backend returned invalid context id 0x%x",
+			hgsl_params->ctxthandle);
 		ret = -EINVAL;
 		goto out;
 	}
@@ -3416,11 +3426,11 @@ out:
 			ctxt->shadow_ts_node = NULL;
 		}
 
-		if (hgsl_params->ctxthandle < HGSL_CONTEXT_NUM) {
+		if (hgsl_params->ctxthandle != U32_MAX) {
 			hgsl_hyp_ctxt_destroy(hab_channel,
 					hgsl_params->devhandle,
 					hgsl_params->ctxthandle, NULL, 0);
-			hgsl_params->ctxthandle = -1;
+			hgsl_params->ctxthandle = U32_MAX;
 		}
 	}
 
@@ -3452,7 +3462,7 @@ int hgsl_hyp_ctxt_create_v2(struct device *dev,
 	u32 dev_id = hgsl_hnd2id(hgsl_params->devhandle);
 
 	RPC_TRACE();
-	hgsl_params->ctxthandle = -1;
+	hgsl_params->ctxthandle = U32_MAX;
 
 	if ((dev_id >= HGSL_DEVICE_NUM) || (hgsl_params->devhandle != priv->active_devicehandle)) {
 		LOGE("Active dev handle different from passed devhandle or invalid devhandle %u",
@@ -3562,7 +3572,9 @@ int hgsl_hyp_ctxt_create_v2(struct device *dev,
 		goto out;
 	}
 
-	if (hgsl_params->ctxthandle >= HGSL_CONTEXT_NUM) {
+	if (hgsl_params->ctxthandle >= INT_MAX) {
+		LOGE("backend returned invalid context id 0x%x",
+			hgsl_params->ctxthandle);
 		ret = -EINVAL;
 		goto out;
 	}
@@ -3605,11 +3617,11 @@ out:
 			ctxt->shadow_ts = NULL;
 		}
 
-		if (hgsl_params->ctxthandle < HGSL_CONTEXT_NUM) {
+		if (hgsl_params->ctxthandle != U32_MAX) {
 			hgsl_hyp_ctxt_destroy(hab_channel,
 							hgsl_params->devhandle,
 							hgsl_params->ctxthandle, NULL, 0);
-			hgsl_params->ctxthandle = -1;
+			hgsl_params->ctxthandle = U32_MAX;
 		}
 
 		/*

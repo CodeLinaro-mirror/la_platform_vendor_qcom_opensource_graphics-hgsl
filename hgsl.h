@@ -57,7 +57,6 @@
 #define MAX_DB_QUEUE 9
 #define HGSL_TCSR_NUM 4
 
-#define HGSL_CONTEXT_NUM (256)
 #define HGSL_IPCQ_NUM     (2)
 #define HGSL_IPCQ_RGS_IDX (0)
 #define HGSL_IPCQ_GMU_IDX (1)
@@ -299,7 +298,7 @@ struct qcom_hgsl {
 	struct hgsl_tcsr *tcsr[HGSL_TCSR_NUM][HGSL_TCSR_ROLE_MAX];
 	int tcsr_idx;
 
-	struct hgsl_context **contexts[HGSL_DEVICE_NUM];
+	struct idr contexts[HGSL_DEVICE_NUM];
 	rwlock_t ctxt_lock;
 
 	struct hgsl_gmugos gmugos[HGSL_DEVICE_NUM];
@@ -749,6 +748,7 @@ void hgsl_retire_common(struct qcom_hgsl *hgsl, u32 dev_hnd);
 struct hgsl_context *hgsl_get_context(struct qcom_hgsl *hgsl,
 	uint32_t dev_hnd, uint32_t context_id);
 void hgsl_put_context(struct hgsl_context *ctxt);
+struct hgsl_context *hgsl_ctxt_get_next(struct qcom_hgsl *hgsl, u32 dev_id, int *id);
 
 int hgsl_db_next_timestamp(struct hgsl_context *ctxt, uint32_t *timestamp);
 

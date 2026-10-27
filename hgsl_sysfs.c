@@ -257,8 +257,7 @@ static int stat_filter_parse(const char *buf, struct hgsl_stat_query *query)
 		    stat_filter_parse_uint_token(colon + 1, ctx_len, &context_id))
 			return -EINVAL;
 
-		if (devhandle < GSL_HANDLE_DEV0 || devhandle > HGSL_DEVICE_NUM ||
-		    context_id >= HGSL_CONTEXT_NUM)
+		if (devhandle < GSL_HANDLE_DEV0 || devhandle > HGSL_DEVICE_NUM)
 			return -EINVAL;
 
 		next.scope = HGSL_STAT_SCOPE_CONTEXT;

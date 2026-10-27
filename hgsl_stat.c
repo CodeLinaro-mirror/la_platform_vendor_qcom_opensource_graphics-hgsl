@@ -226,6 +226,18 @@ static void _show_waiting_contexts(struct seq_file *s,
 		hgsl_stat_puts(s, "ACTIVE WAITING CONTEXTS: null\n");
 }
 
+static int _count_active_clients(struct qcom_hgsl *hgsl)
+{
+	struct hgsl_priv *priv;
+	int n = 0;
+
+	mutex_lock(&hgsl->mutex);
+	list_for_each_entry(priv, &hgsl->active_list, node)
+		n++;
+	mutex_unlock(&hgsl->mutex);
+	return n;
+}
+
 static int _collect_clients(struct qcom_hgsl *hgsl,
 				    struct hgsl_client_info *clients, int max)
 {
@@ -248,12 +260,23 @@ static int _collect_clients(struct qcom_hgsl *hgsl,
 	return npids;
 }
 
+static struct hgsl_context *_get_next_context(struct qcom_hgsl *hgsl,
+						u32 dev_hnd, int *id)
+{
+	u32 dev_id = hgsl_hnd2id(dev_hnd);
+
+	if (dev_id >= HGSL_DEVICE_NUM)
+		return NULL;
+
+	return hgsl_ctxt_get_next(hgsl, dev_id, id);
+}
+
 static void _show_query_contexts(struct seq_file *s,
 				 struct qcom_hgsl *hgsl, bool atomic,
 				 const struct hgsl_stat_query *query)
 {
 	struct hgsl_context *ctxt;
-	int i, dev_hnd;
+	int dev_hnd;
 
 	if (query->scope == HGSL_STAT_SCOPE_CONTEXT) {
 		ctxt = hgsl_get_context(hgsl, query->devhandle, query->context_id);
@@ -268,13 +291,11 @@ static void _show_query_contexts(struct seq_file *s,
 
 	for (dev_hnd = GSL_HANDLE_DEV0;
 	     dev_hnd < (HGSL_DEVICE_NUM + 1); dev_hnd++) {
-		for (i = 0; i < HGSL_CONTEXT_NUM; i++) {
-			ctxt = hgsl_get_context(hgsl, dev_hnd, i);
-			if (!ctxt)
-				continue;
+		int id = 0;
+
+		while ((ctxt = _get_next_context(hgsl, dev_hnd, &id)) != NULL) {
 			if (_ctxt_matches_query(ctxt, query))
-				_ctxt_info_show(s, ctxt, atomic,
-						!query->detail);
+				_ctxt_info_show(s, ctxt, atomic, !query->detail);
 			hgsl_put_context(ctxt);
 		}
 	}
@@ -286,7 +307,8 @@ static void _show_contexts(struct seq_file *s,
 {
 	struct hgsl_client_info *clients = NULL;
 	struct hgsl_context *ctxt;
-	int i, dev_hnd;
+	int dev_hnd;
+	int max = 0;
 
 	if (query->scope != HGSL_STAT_SCOPE_ALL || !query->detail) {
 		hgsl_stat_puts(s, "\nACTIVE CONTEXTS:\n{\n");
@@ -295,11 +317,15 @@ static void _show_contexts(struct seq_file *s,
 		return;
 	}
 
-	if (!atomic)
-		clients = hgsl_zalloc(HGSL_CONTEXT_NUM * sizeof(*clients));
+	if (!atomic) {
+		max = _count_active_clients(hgsl);
+
+		if (max > 0)
+			clients = hgsl_zalloc(max * sizeof(*clients));
+	}
 
 	if (clients) {
-		int p, npids = _collect_clients(hgsl, clients, HGSL_CONTEXT_NUM);
+		int p, npids = _collect_clients(hgsl, clients, max);
 
 		hgsl_stat_printf(s, "\nTotal (%d) active clients\n{\n", npids);
 		for (p = 0; p < npids; p++) {
@@ -312,10 +338,9 @@ static void _show_contexts(struct seq_file *s,
 				clients[p].prot_mem >> 10);
 			for (dev_hnd = GSL_HANDLE_DEV0;
 			     dev_hnd < (HGSL_DEVICE_NUM + 1); dev_hnd++) {
-				for (i = 0; i < HGSL_CONTEXT_NUM; i++) {
-					ctxt = hgsl_get_context(hgsl, dev_hnd, i);
-					if (!ctxt)
-						continue;
+				int id = 0;
+
+				while ((ctxt = _get_next_context(hgsl, dev_hnd, &id)) != NULL) {
 					if (ctxt->pid == clients[p].pid)
 						_ctxt_info_show(s, ctxt, atomic, false);
 					hgsl_put_context(ctxt);
@@ -327,12 +352,11 @@ static void _show_contexts(struct seq_file *s,
 		hgsl_stat_puts(s, "\nACTIVE CONTEXTS:\n{\n");
 		for (dev_hnd = GSL_HANDLE_DEV0;
 		     dev_hnd < (HGSL_DEVICE_NUM + 1); dev_hnd++) {
-			for (i = 0; i < HGSL_CONTEXT_NUM; i++) {
+			int id = 0;
+
+			while ((ctxt = _get_next_context(hgsl, dev_hnd, &id)) != NULL) {
 				char comm[TASK_COMM_LEN];
 
-				ctxt = hgsl_get_context(hgsl, dev_hnd, i);
-				if (!ctxt)
-					continue;
 				_get_comm(ctxt->pid, comm);
 				hgsl_stat_printf(s, "  pid=%d [%s]\n",
 						ctxt->pid, comm);
