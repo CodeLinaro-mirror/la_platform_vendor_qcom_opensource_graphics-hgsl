@@ -634,20 +634,19 @@ int hgsl_drawobj_add_timeline(struct hgsl_priv *hgsl_priv,
 	ret = hgsl_add_event(hgsl_priv, &ctxt->event_group, queued,
 			_timeline_signaled, timelineobj);
 
-	if (ret)
-		goto event_err;
+	if (ret) {
+		/*
+		 * If there was an error, put back sig_refcount and drawobj refcounts.
+		 * The caller still holds initial refcounts on both and puts them in
+		 * hgsl_drawobj_destroy(). _drawobj_timelineobj_retire will clean up
+		 * the timelines array.
+		 */
+		hgsl_timelineobj_signal(timelineobj);
+		hgsl_drawobj_put(drawobj);
+	}
 
-	return 0;
+	return ret;
 
-event_err:
-	/*
-	 * If there was an error, put back sig_refcount and drawobj refcounts.
-	 * The caller still holds initial refcounts on both and puts them in
-	 * hgsl_drawobj_destroy(). Clean up the timelinelines array since we
-	 * do not want to signal anything now.
-	 */
-	hgsl_timelineobj_signal(timelineobj);
-	hgsl_drawobj_put(drawobj);
 err:
 	for (i = 0; i < cmd.count; i++) {
 		hgsl_isync_timeline_put(timelineobj->timelines[i].timeline);
@@ -656,6 +655,7 @@ err:
 
 	kvfree(timelineobj->timelines);
 	timelineobj->timelines = NULL;
+	timelineobj->count = 0;
 	return ret;
 }
 
