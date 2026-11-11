@@ -3113,15 +3113,15 @@ static int hgsl_ioctl_mem_unmap_smmu(
 	mutex_unlock(&priv->lock);
 
 	if (node_found) {
+		hgsl_put_sgt(node_found, false);
 		if (use_fv && (!(node_found->flags & GSL_MEMFLAGS_PROTECTED))) {
 			pt = hgsl_get_ctxt_pagetable(priv);
 			// Single pagetable TTBR0 will be used for both the GPU SMMU context banks
 			ret = hgsl_mmu_unmap(hgsl, pt, node_found, false,
 					priv->active_devicehandle);
-		} else {
-			hgsl_put_sgt(node_found, false);
+		} else
 			ret = hgsl_hyp_mem_unmap_smmu(hab_channel, node_found);
-		}
+
 		if (!ret) {
 			// For FV release GPU address if FE unmapping is successful.
 			if (use_fv && (!(node_found->flags & GSL_MEMFLAGS_PROTECTED)))
@@ -4214,15 +4214,15 @@ static int hgsl_cleanup(struct hgsl_priv *priv)
 	pt = hgsl_get_ctxt_pagetable(priv);
 	while (next) {
 		node_found = rb_entry(next, struct hgsl_mem_node, mem_rb_node);
+		hgsl_put_sgt(node_found, false);
 		if (use_fv &&
 			!(node_found->flags & GSL_MEMFLAGS_PROTECTED) &&
 			hgsl_mmu_get_mmutype(hgsl) != HGSL_MMU_TYPE_NONE) {
 			ret = hgsl_mmu_unmap(hgsl, pt, node_found, false,
 							priv->active_devicehandle);
-		} else {
-			hgsl_put_sgt(node_found, false);
+		} else
 			ret = hgsl_hyp_mem_unmap_smmu(hab_channel, node_found);
-		}
+
 		if (ret)
 			LOGE("Failed to clean mapped buffer %u, 0x%llx, ret %d",
 				node_found->export_id, node_found->memdesc.gpuaddr, ret);
