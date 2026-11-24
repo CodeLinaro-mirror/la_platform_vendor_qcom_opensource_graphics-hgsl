@@ -847,6 +847,27 @@ struct hgsl_ioctl_activate_device_params {
 				HGSL_IOW(0x07, struct hgsl_ioctl_activate_device_params)
 
 /**
+ * struct hgsl_ioctl_device_getinfo_ext_v2_params - query extended device info
+ * @devinfo: userspace destination for gsl_devinfo_ext_2_t
+ * @ret_value: userspace destination for the GSL return value
+ * @devhandle: GSL device handle
+ * @size: size supplied by the caller in gsl_devinfo_ext_2_t::size
+ *
+ * The GSL extended-info structure is versioned. @size is intentionally the
+ * size of that userspace structure, rather than sizeof this ioctl structure
+ * or the size of the RPC request header.
+ */
+struct hgsl_ioctl_device_getinfo_ext_v2_params {
+	__u64 devinfo;
+	__u64 ret_value;
+	__u32 devhandle;
+	__u32 size;
+};
+
+#define HGSL_IOCTL_DEVICE_GETINFO_EXT_V2 \
+				HGSL_IORW(0x08, struct hgsl_ioctl_device_getinfo_ext_v2_params)
+
+/**
  * struct hgsl_ioctl_gslprofiler_per_proc_gpu_busy_params - query per process gpu busy percentage
  * @busy: The pointer to the data of per process gpu busy percentage
  * @sampling_time: The sample interval of GPU per-process busy stats calculation in MS

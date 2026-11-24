@@ -525,6 +525,12 @@ struct device_getinfo_params_t {
 	uint32_t                devhandle;
 };
 
+struct device_getinfo_v2_params_t {
+	uint32_t                size;
+	uint32_t                devhandle;
+	uint32_t                devinfo_ext_2_size;
+};
+
 struct hgsl_init_param_t {
 	/* All size and offset values are in dword */
 	uint32_t size;
@@ -719,6 +725,9 @@ int hgsl_hyp_device_open(struct hgsl_hyp_priv_t *priv,
 		uint32_t flags, enum gsl_deviceid_t device_id, int32_t *rval);
 
 int hgsl_hyp_device_getinfo(struct qcom_hgsl *hgsl, uint32_t *chip_id);
+
+int hgsl_hyp_device_getinfo_ext_v2(struct hgsl_hyp_priv_t *priv,
+	uint32_t devhandle, void *devinfo, uint32_t devinfo_size, int32_t *rval);
 
 int hgsl_hyp_device_close(struct hgsl_hyp_priv_t *priv,
 		int32_t *rval, enum gsl_devhandle_t devhandle);
