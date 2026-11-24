@@ -145,9 +145,9 @@ struct hgsl_tcsr *hgsl_tcsr_request(struct platform_device *pdev,
 	}
 
 	if (ret) {
-		tcsr = ERR_PTR(ret);
 		tcsr->client_dev = NULL;
 		tcsr->isr = NULL;
+		tcsr = ERR_PTR(ret);
 	}
 
 	return tcsr;

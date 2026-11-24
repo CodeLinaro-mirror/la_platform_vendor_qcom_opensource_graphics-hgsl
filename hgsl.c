@@ -3906,24 +3906,25 @@ static int hgsl_ioctl_perfcounter_query_selection(
 	int32_t *selections = NULL;
 	uint32_t size = sizeof(int32_t) * param->num_counters;
 
-	if ((param->num_counters <= 0) ||
-		(param->num_counters > (S32_MAX / sizeof(int32_t)))) {
+	if (param->num_counters > (S32_MAX / sizeof(int32_t))) {
 		LOGE("invalid num_counters %zu", param->num_counters);
 		return -EINVAL;
 	}
 
-	if (param->selections && hgsl_check_userparams(
-			param->selections, size)) {
-		LOGE("invalid input selections (0x%llx, 0x%x)",
-			param->selections, size);
-		return -EINVAL;
-	}
+	if (param->num_counters != 0) {
+		if (param->selections && hgsl_check_userparams(
+				param->selections, size)) {
+			LOGE("invalid input selections (0x%llx, 0x%x)",
+				param->selections, size);
+			return -EINVAL;
+		}
 
-	selections = (int32_t *)hgsl_zalloc(size);
-	if (selections == NULL) {
-		LOGE("failed to allocate memory");
-		ret = -ENOMEM;
-		goto out;
+		selections = (int32_t *)hgsl_zalloc(size);
+		if (selections == NULL) {
+			LOGE("failed to allocate memory");
+			ret = -ENOMEM;
+			goto out;
+		}
 	}
 
 	ret = hgsl_hyp_perfcounter_query_selections(&priv->hyp_priv,
@@ -3932,7 +3933,7 @@ static int hgsl_ioctl_perfcounter_query_selection(
 	if (ret)
 		goto out;
 
-	if (param->selections && copy_to_user(
+	if (param->num_counters != 0 && param->selections && copy_to_user(
 			USRPTR(param->selections), selections, size)) {
 		ret = -EFAULT;
 		goto out;
@@ -5532,7 +5533,7 @@ exit_dereg:
 			hgsl_hyp_deinit_ipcq(hgsl_dev, i);
 			for (j = 0; j < HGSL_GMUGOS_IRQ_NUM; j++) {
 				hgsl_gmugos_irq_free(&gmugos->irq[j]);
-				gmugos->activated_irq[i][j] = 0;
+				gmugos->irq[j].activated_irq = 0;
 			}
 		}
 	}
@@ -5582,7 +5583,7 @@ static DRV_REMOVE_RET qcom_hgsl_remove(struct platform_device *pdev)
 			gmugos = &hgsl->gmugos[i];
 			for (j = 0; j < HGSL_GMUGOS_IRQ_NUM; j++) {
 				hgsl_gmugos_irq_free(&gmugos->irq[j]);
-				gmugos->activated_irq[i][j] = 0;
+				gmugos->irq[j].activated_irq = 0;
 			}
 		}
 	}

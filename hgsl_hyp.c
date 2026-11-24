@@ -3605,18 +3605,23 @@ out:
 			ctxt->shadow_ts = NULL;
 		}
 
-		if (ctxt->is_fe_shadow) {
-
-			hgsl_sharedmem_free(shadow_mem_node);
-			ctxt->shadow_ts_node = NULL;
-		} else if (shadow_mem_node)
-			hgsl_sharedmem_free(shadow_mem_node);
-
 		if (hgsl_params->ctxthandle < HGSL_CONTEXT_NUM) {
 			hgsl_hyp_ctxt_destroy(hab_channel,
 							hgsl_params->devhandle,
 							hgsl_params->ctxthandle, NULL, 0);
 			hgsl_params->ctxthandle = -1;
+		}
+
+		/*
+		 * Destroy the BE context first so it drops its import, then
+		 * unexport the shadow buffer (gpuaddr is 0, so no unmap RPC)
+		 * to release the HAB dma_buf reference before freeing it.
+		 */
+		if (shadow_mem_node) {
+			hgsl_hyp_mem_unmap_smmu(hab_channel, shadow_mem_node);
+			hgsl_sharedmem_free(shadow_mem_node);
+			ctxt->shadow_ts_node = NULL;
+			ctxt->is_fe_shadow = false;
 		}
 
 		if (ctxt_record_mem_node) {

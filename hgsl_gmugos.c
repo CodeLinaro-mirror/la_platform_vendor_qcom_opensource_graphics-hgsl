@@ -502,7 +502,7 @@ int hgsl_init_gmugos(struct platform_device *pdev, uint32_t devhandle,
 
 	mutex_lock(&hgsl->mutex);
 	gmugos = &hgsl->gmugos[dev_id];
-	if ((gmugos->activated_irq[dev_id][irq_idx] & mask_bits) == mask_bits) {
+	if ((gmugos->irq[irq_idx].activated_irq & mask_bits) == mask_bits) {
 		LOGD("mask bit 0x%x already enabled, id %d idx %d", mask_bits, dev_id, irq_idx);
 		goto out;
 	}
@@ -537,7 +537,7 @@ int hgsl_init_gmugos(struct platform_device *pdev, uint32_t devhandle,
 		goto out;
 	}
 
-	if (gmugos->activated_irq[dev_id][irq_idx])
+	if (gmugos_irq->activated_irq)
 		goto add_mask;
 
 	irq_num = hgsl_gmugos_request_irq(pdev, name, hgsl_gmugos_isr,
@@ -554,9 +554,8 @@ int hgsl_init_gmugos(struct platform_device *pdev, uint32_t devhandle,
 	enable_irq(gmugos_irq->num);
 add_mask:
 	hgsl_gmugos_irq_enable(gmugos_irq, mask_bits);
-	gmugos->activated_irq[dev_id][irq_idx] |= mask_bits;
+	gmugos_irq->activated_irq |= mask_bits;
 out:
 	mutex_unlock(&hgsl->mutex);
 	return ret;
 }
-
